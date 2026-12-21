@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { SdkLoadState } from "@/sdk/loader";
 import { disposeVault, peekVault } from "@/sdk/runtime";
 import { SDK_SOURCES, type SdkSourceId } from "@/sdk/sources";
-import { SECRET_FIELDS, useActiveEnv, useWorkspace, type Environment } from "@/store/workspace";
+import { SECRET_FIELDS, SERVER_SECRET_FIELDS, useActiveEnv, useWorkspace, type Environment } from "@/store/workspace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -77,7 +77,7 @@ export function TopBar({ sdkState }: { sdkState: SdkLoadState }) {
     const { environments: envs, saved } = useWorkspace.getState();
     const scrub = (e: Environment): Environment => ({
       ...e,
-      config: { ...e.config, ...Object.fromEntries(SECRET_FIELDS.map((field) => [field, ""])) },
+      config: { ...e.config, ...Object.fromEntries([...SECRET_FIELDS, ...SERVER_SECRET_FIELDS].map((field) => [field, ""])) },
     });
     download(`vault-sdk-playground${withSecrets ? "-with-secrets" : ""}.json`, {
       environments: withSecrets ? envs : envs.map(scrub),

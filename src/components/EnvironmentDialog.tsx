@@ -6,12 +6,14 @@ import {
   connectCallbackUrl,
   newConnectEnvironment,
   newEnvironment,
+  newServerEnvironment,
   SECRET_FIELDS,
   uid,
   useWorkspace,
   type ConnectSource,
   type EnvConfig,
   type Environment,
+  type ServerSource,
 } from "@/store/workspace";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,8 +50,10 @@ export function EnvironmentDialog({ open, onOpenChange }: { open: boolean; onOpe
     addEnvironment(next);
     setEditingId(next.id);
   };
-  const createConnect = (source: ConnectSource) => {
-    const next = newConnectEnvironment(source);
+  const createConnect = (source: ConnectSource | ServerSource) => {
+    const next = source.startsWith("server-")
+      ? newServerEnvironment(source as ServerSource)
+      : newConnectEnvironment(source as ConnectSource);
     addEnvironment(next);
     setEditingId(next.id);
   };
@@ -102,6 +106,17 @@ export function EnvironmentDialog({ open, onOpenChange }: { open: boolean; onOpe
             >
               <Plus /> Vault Connect production
             </Button>
+            {(["server-dev", "server-staging", "server-prod"] as const).map((source) => (
+              <Button
+                key={source}
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => createConnect(source)}
+              >
+                <Plus /> Server {source.replace("server-", "").replace("prod", "production")}
+              </Button>
+            ))}
           </div>
           <div className="overflow-y-auto p-6">
             <EnvironmentForm
@@ -163,6 +178,8 @@ function EnvironmentForm({
 
       {familyOf(env.source) === "connect" ? (
         <ConnectFields env={env} setConfig={setConfig} />
+      ) : familyOf(env.source) === "server" ? (
+        <ServerFields env={env} setConfig={setConfig} />
       ) : (
       <>
       <div className="space-y-3">
@@ -279,6 +296,9 @@ const PORTALS: Record<string, string> = {
   "connect-dev": "https://platform.stagingapps.xyz",
   "connect-staging": "https://platform.twns.ai",
   "connect-prod": "https://platform.twinprotocol.ai",
+  "server-dev": "https://platform.stagingapps.xyz",
+  "server-staging": "https://platform.twns.ai",
+  "server-prod": "https://platform.twinprotocol.ai",
 };
 
 function ConnectFields({
@@ -335,6 +355,97 @@ function ConnectFields({
         {field("VC_API_URL", "API URL override (optional)", "the package's own host")}
         {field("VC_APP_URL", "Vault app URL override (optional)", "the package's own host")}
       </div>
+    </div>
+  );
+}
+
+function SecretInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const [reveal, setReveal] = useState(false);
+  return (
+    <div className="flex gap-1">
+      <Input
+        type={reveal ? "text" : "password"}
+        autoComplete="off"
+        spellCheck={false}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="font-mono text-xs"
+      />
+      <Button variant="ghost" size="icon-sm" onClick={() => setReveal((v) => !v)} aria-label={reveal ? "Hide" : "Show"}>
+        {reveal ? <EyeOff /> : <Eye />}
+      </Button>
+    </div>
+  );
+}
+
+function ServerFields({
+  env,
+  setConfig,
+}: {
+  env: Environment;
+  setConfig: (field: keyof EnvConfig, value: string) => void;
+}) {
+  const field = (key: keyof EnvConfig, label: string, placeholder = "") => (
+    <div className="space-y-1.5">
+      <Label className="text-xs">{label}</Label>
+      <Input
+        value={env.config[key] ?? ""}
+        placeholder={placeholder}
+        spellCheck={false}
+        onChange={(e) => setConfig(key, e.target.value)}
+        className="font-mono text-xs"
+      />
+    </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      <span className="text-sm font-medium">Vault Connect server app</span>
+      <p className="text-[11px] text-muted-foreground">
+        Create a <b>Server app</b> in Test mode on{" "}
+        <a href={PORTALS[env.source]} target="_blank" rel="noreferrer" className="underline">
+          {PORTALS[env.source]}
+        </a>{" "}
+        and paste its client ID and secret. <code className="font-mono">VaultKey.*</code> methods need only a
+        member&apos;s secret key. Tokens the SDK saves (createVault, linkVault, handleCallback, refreshes) land in
+        the <code className="font-mono">user</code> variable, which every <code className="font-mono">user</code>{" "}
+        argument uses.
+      </p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {field("VC_CLIENT_ID", "Client ID", "vc_test_...")}
+        <div className="space-y-1.5">
+          <Label className="text-xs">Client secret</Label>
+          <SecretInput
+            value={env.config.VC_CLIENT_SECRET ?? ""}
+            placeholder="vcs_test_..."
+            onChange={(value) => setConfig("VC_CLIENT_SECRET", value)}
+          />
+        </div>
+        {field("VC_REDIRECT_URI", "Redirect URL", "registered on the app")}
+        <div className="space-y-1.5">
+          <Label className="text-xs">Member secret key (VaultKey)</Label>
+          <SecretInput
+            value={env.config.VC_SECRET_KEY ?? ""}
+            placeholder="vlt-sk-..."
+            onChange={(value) => setConfig("VC_SECRET_KEY", value)}
+          />
+        </div>
+        {field("VC_API_URL", "API URL override (optional)", "the package's own host")}
+        {field("VC_APP_URL", "Vault app URL override (optional)", "the package's own host")}
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        The two secrets stay in this tab&apos;s memory only (gone on reload) and are sent only to this
+        playground&apos;s own server function for each call, which never stores or logs them.
+      </p>
     </div>
   );
 }

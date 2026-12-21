@@ -4,6 +4,7 @@ import type { LoadedSdk } from "@/sdk/loader";
 import type { MethodInfo, ParamDoc } from "@/sdk/catalog";
 import {
   ARG_MODES,
+  callTarget,
   createDrafts,
   SCRIPT_METHOD,
   substitute,
@@ -130,8 +131,8 @@ function MethodRequest({ method, sdk }: { method: MethodInfo; sdk: LoadedSdk }) 
       <div className="flex flex-wrap items-start gap-3">
         <div className="min-w-0 flex-1">
           <h2 className="font-mono text-base break-all">
-            <span className="text-muted-foreground">vault.</span>
-            <span className="font-semibold">{method.name}</span>
+            <span className="text-muted-foreground">{callTarget(sdk.family, method.name).target}</span>
+            <span className="font-semibold">{callTarget(sdk.family, method.name).name}</span>
             <span className="text-muted-foreground">
               ({method.params.map((p) => `${p.rest ? "..." : ""}${p.name}${p.defaultValue ? ` = ${p.defaultValue}` : ""}`).join(", ")})
             </span>

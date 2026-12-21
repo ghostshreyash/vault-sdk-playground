@@ -3,7 +3,7 @@ import { ThemeProvider } from "@/lib/theme";
 import { Loader2 } from "lucide-react";
 import { loadSdk, useSdk } from "@/sdk/loader";
 import { runSelected } from "@/sdk/execute";
-import { sourceById } from "@/sdk/sources";
+import { familyOf, sourceById } from "@/sdk/sources";
 import { useActiveEnv } from "@/store/workspace";
 import { Button } from "@/components/ui/button";
 import { Toaster } from "@/components/ui/sonner";
@@ -32,6 +32,11 @@ export default function App() {
     <ThemeProvider>
     <div className="flex h-full flex-col">
       <TopBar sdkState={sdkState} />
+      {familyOf(env.source) === "server" && (
+        <div className="shrink-0 border-b bg-warning/15 px-4 py-1.5 text-xs">
+          <b>Server mode:</b> runs the server SDK on the playground&apos;s server function. Use test apps only.
+        </div>
+      )}
       {sdkState.status === "ready" ? (
         <div className="flex min-h-0 flex-1">
           <Sidebar sdk={sdkState.sdk} />
