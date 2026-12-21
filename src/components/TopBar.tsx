@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Braces, Download, EllipsisVertical, Power, Settings2, Upload } from "lucide-react";
+import { BookOpen, Braces, Download, EllipsisVertical, Power, Settings2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import type { SdkLoadState } from "@/sdk/loader";
@@ -63,7 +63,15 @@ function download(filename: string, data: unknown) {
   URL.revokeObjectURL(url);
 }
 
-export function TopBar({ sdkState }: { sdkState: SdkLoadState }) {
+export function TopBar({
+  sdkState,
+  guideOpen,
+  onToggleGuide,
+}: {
+  sdkState: SdkLoadState;
+  guideOpen: boolean;
+  onToggleGuide: () => void;
+}) {
   const env = useActiveEnv();
   const environments = useWorkspace((s) => s.environments);
   const setActiveEnv = useWorkspace((s) => s.setActiveEnv);
@@ -135,6 +143,14 @@ export function TopBar({ sdkState }: { sdkState: SdkLoadState }) {
       </div>
 
       <div className="ml-auto flex items-center gap-3">
+        <Button
+          variant={guideOpen ? "default" : "outline"}
+          size="sm"
+          onClick={onToggleGuide}
+          title="Function reference and how to test each method"
+        >
+          <BookOpen /> Guide
+        </Button>
         <span className="text-[11px] text-muted-foreground">
           Instance: {status.live ? <span className="text-success">live</span> : "created on first call"}
         </span>
