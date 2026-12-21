@@ -201,58 +201,119 @@ function objectTypeChildren(type: string): ParamDoc[] {
   });
 }
 
-// vault-connect-sdk ships compiled code, so the method list comes from its .d.ts instead of JSDoc'd source.
-export function buildCatalogFromDts(dts: string, SdkClass: { prototype: object }, className: string): MethodInfo[] {
-  const text = dts.replace(/\r\n?/g, "\n");
-  const start = text.search(new RegExp(String.raw`declare class ${className}\b[^{]*\{`));
-  if (start === -1) return [];
-  const open = text.indexOf("{", start);
-  const body = text.slice(open + 1, findClosing(text, open));
-  const proto = SdkClass.prototype as Record<string, unknown>;
-  const methods: MethodInfo[] = [];
+interface DtsMember {
+  name: string;
+  /** Text between the parentheses. */
+  params: string;
+  returnType?: string;
+  summary: string;
+}
 
-  for (const match of body.matchAll(/^ {4}([A-Za-z_$][\w$]*)\(/gm)) {
-    const name = match[1];
-    if (name === "constructor" || CONNECT_HIDDEN.has(name) || typeof proto[name] !== "function") continue;
+const docBefore = (text: string, index: number) => {
+  const before = text.slice(0, index).trimEnd();
+  return before.endsWith("*/")
+    ? before
+        .slice(before.lastIndexOf("/**") + 3, -2)
+        .replace(/^\s*\*\s?/gm, "")
+        .trim()
+    : "";
+};
+
+function dtsMembers(text: string, body: RegExp): DtsMember[] {
+  const members: DtsMember[] = [];
+  for (const match of text.matchAll(body)) {
     const index = match.index ?? 0;
     const paramOpen = index + match[0].length - 1;
-    const paramClose = findClosing(body, paramOpen);
+    const paramClose = findClosing(text, paramOpen);
     if (paramClose === -1) continue;
-
-    const returnType = /^\s*:\s*([^;]+);/.exec(body.slice(paramClose + 1))?.[1].trim();
-    const before = body.slice(0, index).trimEnd();
-    const summary = before.endsWith("*/")
-      ? before
-          .slice(before.lastIndexOf("/**") + 3, -2)
-          .replace(/^\s*\*\s?/gm, "")
-          .trim()
-      : "";
-
-    const paramDocs: ParamDoc[] = splitTopLevel(body.slice(paramOpen + 1, paramClose)).flatMap((part) => {
-      const m = /^([\w$]+)(\?)?\s*:\s*([\s\S]+)$/.exec(part);
-      if (!m) return [];
-      const type = m[3].trim();
-      const children = objectTypeChildren(type);
-      // Named option types (ConnectFlowOptions, PageOptions...) are objects; prefill them as JSON.
-      const shownType = children.length || /Options$/.test(type) ? "object" : type;
-      return [{ name: m[1], type: shownType, optional: Boolean(m[2]), description: type, children }];
-    });
-
-    methods.push({
-      name,
-      group: CONNECT_GROUPS[name] ?? "Files",
-      isAsync: Boolean(returnType?.startsWith("Promise")),
-      internal: false,
-      inherited: false,
-      params: paramDocs.map((doc) => ({ name: doc.name, rest: false })),
-      summary,
-      paramDocs,
-      returns: returnType ? { type: returnType, description: "" } : undefined,
-      throws: [],
-      examples: [],
+    members.push({
+      name: match[1],
+      params: text.slice(paramOpen + 1, paramClose),
+      returnType: /^\s*:\s*([^;]+);/.exec(text.slice(paramClose + 1))?.[1].trim(),
+      summary: docBefore(text, index),
     });
   }
-  return methods;
+  return members;
+}
+
+function dtsClassMembers(dts: string, className: string): DtsMember[] {
+  const start = dts.search(new RegExp(String.raw`declare class ${className}\b[^{]*\{`));
+  if (start === -1) return [];
+  const open = dts.indexOf("{", start);
+  const body = dts.slice(open + 1, findClosing(dts, open));
+  return dtsMembers(body, /^ {4}([A-Za-z_$][\w$]*)(?:<[^(]*>)?\(/gm).filter((m) => m.name !== "constructor");
+}
+
+function dtsMethod(member: DtsMember, name: string, group: string, objectTypes: RegExp): MethodInfo {
+  const paramDocs: ParamDoc[] = splitTopLevel(member.params).flatMap((part) => {
+    const m = /^([\w$]+)(\?)?\s*:\s*([\s\S]+)$/.exec(part);
+    if (!m) return [];
+    const type = m[3].trim();
+    const children = objectTypeChildren(type);
+    // Named option types (ConnectFlowOptions, PageOptions...) are objects; prefill them as JSON.
+    const shownType = children.length || objectTypes.test(type) ? "object" : type;
+    return [{ name: m[1], type: shownType, optional: Boolean(m[2]), description: type, children }];
+  });
+  return {
+    name,
+    group,
+    isAsync: Boolean(member.returnType?.startsWith("Promise")),
+    internal: false,
+    inherited: false,
+    params: paramDocs.map((doc) => ({ name: doc.name, rest: false })),
+    summary: member.summary,
+    paramDocs,
+    returns: member.returnType ? { type: member.returnType, description: "" } : undefined,
+    throws: [],
+    examples: [],
+  };
+}
+
+// vault-connect-sdk ships compiled code, so the method list comes from its .d.ts instead of JSDoc'd source.
+export function buildCatalogFromDts(dts: string, SdkClass: { prototype: object }, className: string): MethodInfo[] {
+  const proto = SdkClass.prototype as Record<string, unknown>;
+  return dtsClassMembers(dts.replace(/\r\n?/g, "\n"), className)
+    .filter((m) => !CONNECT_HIDDEN.has(m.name) && typeof proto[m.name] === "function")
+    .map((m) => dtsMethod(m, m.name, CONNECT_GROUPS[m.name] ?? "Files", /Options$/));
+}
+
+/** VaultKey methods are listed under this prefix, which the server instance routes to a VaultKey. */
+export const VAULT_KEY_PREFIX = "VaultKey.";
+export const SERVER_HELPERS = ["verifyWebhookSignature"];
+
+const SERVER_GROUPS: [RegExp, string][] = [
+  [/^(getConnectUrl|handleCallback|getConnection|getProfile|disconnect)$/, "Connect"],
+  [/^(createVault|createLinkRequest|requestLinkCode|linkVault|getVaultUsage|setPlan)$/, "Vaults (first-party)"],
+  [/^(listEvents|verifyWebhookSignature)$/, "Webhooks"],
+  [/SecretKey/, "Secret keys"],
+  [/Agent/, "Agents"],
+  [/Share/, "Share links"],
+  [/^(getTrashPage|restoreFile|deleteFromTrash)$/, "Trash"],
+  [/^getUsage$/, "Storage"],
+];
+const SERVER_GROUP_ORDER = [...SERVER_GROUPS.map(([, group]) => group), "Files", "Secret key (VaultKey)"];
+
+// The server entry cannot be imported in the browser, so there is no prototype to check: the .d.ts is trusted.
+export function buildServerCatalogFromDts(dts: string): MethodInfo[] {
+  const text = dts.replace(/\r\n?/g, "\n");
+  // UserRef is the tokens object here: there is no loadTokens, so a connection id alone is not enough.
+  const objectTypes = /Options$|^UserRef$/;
+  const seen = new Set<string>();
+  const methods: MethodInfo[] = [];
+  for (const member of [...dtsClassMembers(text, "VaultConnect"), ...dtsClassMembers(text, "VaultClient")]) {
+    if (seen.has(member.name)) continue;
+    seen.add(member.name);
+    const group = SERVER_GROUPS.find(([pattern]) => pattern.test(member.name))?.[1] ?? "Files";
+    methods.push(dtsMethod(member, member.name, group, objectTypes));
+  }
+  for (const name of SERVER_HELPERS) {
+    const member = dtsMembers(text, new RegExp(String.raw`^declare function (${name})(?:<[^(]*>)?\(`, "gm"))[0];
+    if (member) methods.push(dtsMethod(member, name, "Webhooks", objectTypes));
+  }
+  for (const member of dtsClassMembers(text, "VaultKey")) {
+    methods.push(dtsMethod(member, `${VAULT_KEY_PREFIX}${member.name}`, "Secret key (VaultKey)", objectTypes));
+  }
+  return methods.sort((a, b) => SERVER_GROUP_ORDER.indexOf(a.group) - SERVER_GROUP_ORDER.indexOf(b.group));
 }
 
 export function buildCatalog(rawSource: string, VaultClass: { prototype: object }): MethodInfo[] {

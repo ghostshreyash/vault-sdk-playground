@@ -1,5 +1,6 @@
 import axios from "axios";
 import type { LoadedSdk } from "./loader";
+import { createServerInstance } from "./server";
 import { recordEvent, recordHttpEnd, recordHttpStart } from "./traffic";
 import type { EnvConfig } from "@/store/workspace";
 
@@ -105,6 +106,10 @@ export function getVault(sdk: LoadedSdk, config: EnvConfig): VaultInstance {
   if (current?.key === key) return current.instance;
 
   disposeVault();
+  if (sdk.family === "server" || !sdk.Vault) {
+    current = { key, instance: createServerInstance(sdk, config), createdAt: Date.now() };
+    return current.instance;
+  }
   const instance = new sdk.Vault(sdk.family === "connect" ? connectOptions(config) : { ...config }) as VaultInstance;
   instrumentAxios(instance.httpClient);
 

@@ -1,9 +1,24 @@
-export type SdkSourceId = "dev" | "staging" | "prod" | "local" | "connect-dev" | "connect-staging" | "connect-prod";
+export type SdkSourceId =
+  | "dev"
+  | "staging"
+  | "prod"
+  | "local"
+  | "connect-dev"
+  | "connect-staging"
+  | "connect-prod"
+  | "server-dev"
+  | "server-staging"
+  | "server-prod";
 
-// "vault" is the Vault class from vault-client-sdk; "connect" is VaultConnectBrowser from vault-connect-sdk.
-export type SdkFamily = "vault" | "connect";
+// "vault" is the Vault class from vault-client-sdk; "connect" is VaultConnectBrowser from vault-connect-sdk;
+// "server" is the package's server entry (VaultConnect + VaultKey), run by api/server-call.js.
+export type SdkFamily = "vault" | "connect" | "server";
 
-export const familyOf = (id: SdkSourceId): SdkFamily => (id.startsWith("connect-") ? "connect" : "vault");
+export const familyOf = (id: SdkSourceId): SdkFamily =>
+  id.startsWith("connect-") ? "connect" : id.startsWith("server-") ? "server" : "vault";
+
+// Which package api/server-call.js loads for a server source.
+export const serverPackageOf = (id: SdkSourceId) => id.replace(/^server-/, "") as "dev" | "staging" | "prod";
 
 export interface SdkBundle {
   module: { default: unknown; VaultError?: unknown; ValidationError?: unknown };
@@ -102,6 +117,39 @@ const ALL_SOURCES: SdkSource[] = [
       bundle(
         import("vault-connect/browser"),
         import("vault-connect-prod-files/browser.d.ts?raw"),
+        import("vault-connect-prod-files/package.json?raw")
+      ),
+  },
+  {
+    id: "server-dev",
+    label: "vault-connect-dev — server (VaultConnect + VaultKey)",
+    description: "The server entry, run by the playground's server function against the dev Vault.",
+    load: () =>
+      bundle(
+        Promise.resolve({ default: null }),
+        import("vault-connect-dev-files/index.d.ts?raw"),
+        import("vault-connect-dev-files/package.json?raw")
+      ),
+  },
+  {
+    id: "server-staging",
+    label: "vault-connect-staging — server (VaultConnect + VaultKey)",
+    description: "The server entry, run by the playground's server function against the staging Vault.",
+    load: () =>
+      bundle(
+        Promise.resolve({ default: null }),
+        import("vault-connect-staging-files/index.d.ts?raw"),
+        import("vault-connect-staging-files/package.json?raw")
+      ),
+  },
+  {
+    id: "server-prod",
+    label: "vault-connect — server (VaultConnect + VaultKey)",
+    description: "The server entry, run by the playground's server function against the production Vault.",
+    load: () =>
+      bundle(
+        Promise.resolve({ default: null }),
+        import("vault-connect-prod-files/index.d.ts?raw"),
         import("vault-connect-prod-files/package.json?raw")
       ),
   },

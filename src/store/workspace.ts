@@ -14,6 +14,9 @@ export interface EnvConfig {
   VC_REDIRECT_URI?: string;
   VC_API_URL?: string;
   VC_APP_URL?: string;
+  // Server sources only. Kept in memory, never written to localStorage (see SERVER_SECRET_FIELDS).
+  VC_CLIENT_SECRET?: string;
+  VC_SECRET_KEY?: string;
 }
 
 // The popup lands here; register this exact URL on the app in the developer portal.
@@ -55,6 +58,13 @@ export interface HistoryEntry {
 }
 
 export const SECRET_FIELDS = ["VAULT_ACCESS_KEY", "VAULT_SECRET_KEY", "VAULT_CLIENT_API_KEY"] as const;
+export const SERVER_SECRET_FIELDS = ["VC_CLIENT_SECRET", "VC_SECRET_KEY"] as const;
+
+const withoutServerSecrets = (env: Environment): Environment => {
+  const config = { ...env.config };
+  for (const field of SERVER_SECRET_FIELDS) delete config[field];
+  return { ...env, config };
+};
 
 const MAX_HISTORY = 150;
 
@@ -90,6 +100,20 @@ export const newConnectEnvironment = (source: ConnectSource): Environment => ({
   ...newEnvironment(CONNECT_NAMES[source]),
   source,
   vars: ["fileId", "folderId"].map((key) => ({ key, value: "" })),
+});
+
+export type ServerSource = "server-dev" | "server-staging" | "server-prod";
+
+const SERVER_NAMES: Record<ServerSource, string> = {
+  "server-dev": "Vault Connect server dev",
+  "server-staging": "Vault Connect server staging",
+  "server-prod": "Vault Connect server production",
+};
+
+export const newServerEnvironment = (source: ServerSource): Environment => ({
+  ...newEnvironment(SERVER_NAMES[source]),
+  source,
+  vars: ["user", "fileId", "folderId", "userId", "keyId", "agentId", "shareId"].map((key) => ({ key, value: "" })),
 });
 
 export const stripFiles = (drafts: ArgDraft[]): ArgDraft[] =>
@@ -209,7 +233,7 @@ export const useWorkspace = create<WorkspaceState>()(
       name: "vault-sdk-playground",
       version: 1,
       partialize: (s) => ({
-        environments: s.environments,
+        environments: s.environments.map(withoutServerSecrets),
         activeEnvId: s.activeEnvId,
         selected: s.selected,
         drafts: Object.fromEntries(Object.entries(s.drafts).map(([k, v]) => [k, stripFiles(v)])),

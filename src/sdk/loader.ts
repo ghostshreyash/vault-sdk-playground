@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { buildCatalog, buildCatalogFromDts, type MethodInfo } from "./catalog";
+import { buildCatalog, buildCatalogFromDts, buildServerCatalogFromDts, type MethodInfo } from "./catalog";
 import { familyOf, sourceById, type SdkFamily, type SdkSourceId } from "./sources";
 
 export interface LoadedSdk {
   sourceId: SdkSourceId;
   family: SdkFamily;
-  Vault: new (config: unknown) => unknown;
+  /** null for the server family, whose SDK only runs in api/server-call.js. */
+  Vault: (new (config: unknown) => unknown) | null;
   packageName: string;
   version: string;
   label: string;
@@ -47,11 +48,13 @@ export function loadSdk(id: SdkSourceId, force = false) {
           Vault,
           packageName,
           version,
-          label: `${packageName}@${version}${id === "local" ? " (local)" : ""}`,
+          label: `${packageName}@${version}${id === "local" ? " (local)" : family === "server" ? " (server)" : ""}`,
           methods:
-            family === "connect"
-              ? buildCatalogFromDts(source, SdkClass, "VaultConnectBrowser")
-              : buildCatalog(source, SdkClass),
+            family === "server"
+              ? buildServerCatalogFromDts(source)
+              : family === "connect"
+                ? buildCatalogFromDts(source, SdkClass, "VaultConnectBrowser")
+                : buildCatalog(source, SdkClass),
         },
       });
     })

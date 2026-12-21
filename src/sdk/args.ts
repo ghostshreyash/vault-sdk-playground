@@ -1,4 +1,4 @@
-import type { MethodInfo, ParamDoc } from "./catalog";
+import { SERVER_HELPERS, VAULT_KEY_PREFIX, type MethodInfo, type ParamDoc } from "./catalog";
 import type { SdkFamily } from "./sources";
 import type { EnvConfig } from "@/store/workspace";
 
@@ -107,7 +107,7 @@ export function createDrafts(method: MethodInfo, vars: Record<string, string>): 
     } else if (/object|array|\[\]|\{|</.test(type) && !type.includes("string")) {
       mode = "json";
       const shape = doc?.children.length ? skeleton(doc.children) : emptyFor(doc?.type) || {};
-      value = JSON.stringify(shape, null, 2);
+      value = fromVar || JSON.stringify(shape, null, 2);
     } else {
       const literal = doc?.type?.match(/"([^"]*)"/)?.[1];
       const quotedDefault = param.defaultValue?.match(/^["'`](.*)["'`]$/)?.[1];
@@ -164,6 +164,14 @@ export async function resolveArgs(drafts: ArgDraft[], scope: EvalScope): Promise
   return args;
 }
 
+/** How a catalog name is called in code: server VaultKey methods run on `member`, helpers stand alone. */
+export function callTarget(family: SdkFamily, name: string): { target: string; name: string } {
+  if (family !== "server") return { target: "vault.", name };
+  if (name.startsWith(VAULT_KEY_PREFIX)) return { target: "member.", name: name.slice(VAULT_KEY_PREFIX.length) };
+  if (SERVER_HELPERS.includes(name)) return { target: "", name };
+  return { target: "vault.", name };
+}
+
 const indent = (text: string, spaces: number) => text.replace(/\n/g, `\n${" ".repeat(spaces)}`);
 
 function codeLiteral(draft: ArgDraft, vars: Record<string, string>): string {
@@ -207,7 +215,14 @@ export function toCode(options: {
 }): string {
   const { config: env } = options;
   const header =
-    options.family === "connect"
+    options.family === "server"
+      ? `import VaultConnect, { VaultKey, verifyWebhookSignature } from "${options.packageName}";\n\n` +
+        `const vault = new VaultConnect({\n` +
+        `  clientId: ${JSON.stringify(env.VC_CLIENT_ID ?? "")},\n` +
+        `  clientSecret: process.env.VAULT_CLIENT_SECRET,\n` +
+        `  redirectUri: ${JSON.stringify(env.VC_REDIRECT_URI ?? "")},\n` +
+        `});\nconst member = new VaultKey({ secretKey: process.env.VAULT_MEMBER_SECRET_KEY });\n\n`
+      : options.family === "connect"
       ? `import { VaultConnectBrowser } from "${options.packageName}/browser";\n\nconst vault = new VaultConnectBrowser({\n` +
         `  clientId: ${JSON.stringify(env.VC_CLIENT_ID ?? "")},\n` +
         `  redirectUri: ${JSON.stringify(env.VC_REDIRECT_URI ?? "")},\n` +
@@ -231,8 +246,9 @@ export function toCode(options: {
   while (trimmed.length && trimmed[trimmed.length - 1].mode === "undefined") trimmed.pop();
   const args = trimmed.map((draft) => codeLiteral(draft, options.vars));
   const multiline = args.some((arg) => arg.includes("\n")) || args.join(", ").length > 60;
+  const { target, name } = callTarget(options.family, options.method);
   const call = multiline
-    ? `vault.${options.method}(\n  ${args.map((arg) => indent(arg, 2)).join(",\n  ")}\n)`
-    : `vault.${options.method}(${args.join(", ")})`;
+    ? `${target}${name}(\n  ${args.map((arg) => indent(arg, 2)).join(",\n  ")}\n)`
+    : `${target}${name}(${args.join(", ")})`;
   return `${header}const result = await ${call};\nconsole.log(result);\n`;
 }
