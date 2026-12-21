@@ -170,6 +170,15 @@ function callableMethods(Class) {
   return names;
 }
 
+const ALLOWED_VERCEL_HOSTS = new Set([
+  "vaultapi.stagingapps.xyz",
+  "vault.stagingapps.xyz",
+  "vaultapi.twns.ai",
+  "vault.twns.ai",
+  "vaultapi.twinprotocol.ai",
+  "vault.twinprotocol.ai",
+]);
+
 function checkUrl(name, value) {
   if (value === undefined || value === null || value === "") return undefined;
   let url;
@@ -179,7 +188,12 @@ function checkUrl(name, value) {
     throw new BadRequest(`${name} must be an absolute URL`);
   }
   if (!/^https?:$/.test(url.protocol)) throw new BadRequest(`${name} must be http(s)`);
-  if (process.env.VERCEL && url.protocol !== "https:") throw new BadRequest(`${name} must be https on the hosted playground`);
+  if (process.env.VERCEL) {
+    if (url.protocol !== "https:") throw new BadRequest(`${name} must be https on the hosted playground`);
+    if (!ALLOWED_VERCEL_HOSTS.has(url.hostname)) {
+      throw new BadRequest(`${name} must point to a Vault host on the hosted playground`);
+    }
+  }
   return String(value);
 }
 
