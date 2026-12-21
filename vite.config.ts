@@ -1,8 +1,10 @@
-import { existsSync } from "node:fs"
+import { existsSync, statSync } from "node:fs"
+import type { IncomingMessage, ServerResponse } from "node:http"
 import path from "path"
+import { pathToFileURL } from "node:url"
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { defineConfig } from "vite"
+import { defineConfig, type Connect, type Plugin } from "vite"
 
 const here = (p: string) => path.resolve(__dirname, p).replace(/\\/g, "/")
 const nm = (p: string) => here(`./node_modules/${p}`)
@@ -13,8 +15,30 @@ const localSdkDir = here("../vault-client-sdk")
 const hasLocalSdk =
   !process.env.PLAYGROUND_NO_LOCAL_SDK && existsSync(`${localSdkDir}/src/Vault.js`)
 
+// Serves api/server-call.js in dev and preview the way Vercel does when deployed. It is imported
+// by Node itself, not through Vite, so the browser shims and aliases never reach the server SDK.
+function serverCallApi(): Plugin {
+  const file = here("./api/server-call.js")
+  type Handler = (req: IncomingMessage, res: ServerResponse) => Promise<void>
+  const middleware: Connect.NextHandleFunction = async (req, res, next) => {
+    if (req.url?.split("?")[0] !== "/api/server-call") return next()
+    try {
+      const url = `${pathToFileURL(file).href}?v=${statSync(file).mtimeMs}`
+      const { default: handler } = (await import(/* @vite-ignore */ url)) as { default: Handler }
+      await handler(req, res)
+    } catch (error) {
+      next(error)
+    }
+  }
+  return {
+    name: "server-call-api",
+    configureServer: (server) => void server.middlewares.use(middleware),
+    configurePreviewServer: (server) => void server.middlewares.use(middleware),
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), serverCallApi()],
   resolve: {
     alias: [
       { find: "@", replacement: here("./src") },
