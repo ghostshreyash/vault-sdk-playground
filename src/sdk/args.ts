@@ -95,7 +95,7 @@ export function createDrafts(method: MethodInfo, vars: Record<string, string>): 
       return { name: param.name, mode: "json", value: UPDATE_BOT_TEMPLATE };
     }
 
-    if (type.includes("blob") || /^files?$/.test(param.name)) {
+    if (type.includes("blob") || (/^files?$/.test(param.name) && type !== "object")) {
       mode = param.name === "files" ? "files" : "file";
       value = "";
     } else if (type === "number") {

@@ -29,10 +29,10 @@ interface ServerReply {
 }
 
 export class ServerCallError extends Error {
-  code?: string;
-  status?: number;
-  requestId?: string;
-  details?: unknown;
+  declare code?: string;
+  declare status?: number;
+  declare requestId?: string;
+  declare details?: unknown;
 
   constructor(error: NonNullable<ServerReply["error"]>) {
     super(error.message ?? "Server call failed");
