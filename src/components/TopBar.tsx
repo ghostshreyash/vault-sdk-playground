@@ -42,7 +42,7 @@ function useInstanceStatus() {
 
 function SocketPill({ label, state }: { label: string; state: number }) {
   return (
-    <span className="flex items-center gap-1 text-[11px] text-muted-foreground" title={`${label}: ${SOCKET_STATE[state] ?? "not opened"}`}>
+    <span className="flex items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground" title={`${label}: ${SOCKET_STATE[state] ?? "not opened"}`}>
       <span
         className={cn(
           "size-2 rounded-full",
@@ -104,14 +104,14 @@ export function TopBar({
   };
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-3 border-b bg-card px-4">
-      <div className="flex items-center gap-2 text-sm font-semibold">
+    <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b bg-card px-4 py-2">
+      <div className="flex items-center gap-2 whitespace-nowrap text-sm font-semibold">
         <Braces className="size-4 text-primary" /> Vault SDK Playground
       </div>
 
-      <div className="ml-4 flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1.5">
         <span className="text-xs text-muted-foreground">Environment</span>
-        <NativeSelect value={env.id} onChange={(e) => setActiveEnv(e.target.value)} className="max-w-48">
+        <NativeSelect value={env.id} onChange={(e) => setActiveEnv(e.target.value)} className="min-w-0 max-w-48">
           {environments.map((e) => (
             <option key={e.id} value={e.id}>
               {e.name}
@@ -123,11 +123,12 @@ export function TopBar({
         </Button>
       </div>
 
-      <div className="flex items-center gap-1.5">
+      <div className="flex min-w-0 items-center gap-1.5">
         <span className="text-xs text-muted-foreground">SDK</span>
         <NativeSelect
           value={env.source}
           onChange={(e) => updateEnvironment(env.id, { source: e.target.value as SdkSourceId })}
+          className="min-w-0 max-w-72"
         >
           {SDK_SOURCES.map((s) => (
             <option key={s.id} value={s.id} title={s.description}>
@@ -142,7 +143,7 @@ export function TopBar({
         )}
       </div>
 
-      <div className="ml-auto flex items-center gap-3">
+      <div className="ml-auto flex flex-wrap items-center gap-3">
         <Button
           variant={guideOpen ? "default" : "outline"}
           size="sm"
@@ -151,7 +152,7 @@ export function TopBar({
         >
           <BookOpen /> Guide
         </Button>
-        <span className="text-[11px] text-muted-foreground">
+        <span className="whitespace-nowrap text-[11px] text-muted-foreground">
           Instance: {status.live ? <span className="text-success">live</span> : "created on first call"}
         </span>
         <SocketPill label="ws" state={status.ws} />
