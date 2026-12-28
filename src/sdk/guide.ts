@@ -69,6 +69,7 @@ export const GUIDE_GROUPS = [
   "Share links",
   "Files",
   "Trash",
+  "Audience profile",
   "Storage",
   "Webhooks",
   "Secret key (VaultKey)",
@@ -82,6 +83,7 @@ export const GUIDE_GROUP_DESCRIPTIONS: Record<string, string> = {
   "Share links": "Create, list, update, revoke, and audit public or members-only share links for files and folders.",
   Files: "List, search, inspect, upload, download, copy, move, rename, and delete files and folders on a connection.",
   Trash: "Browse, restore, or permanently remove trashed files and folders (7-day retention) on a full-access app.",
+  "Audience profile": "Read and update the member's audience profile and consent level, once they switch it on for your app.",
   Storage: "Read storage usage and per-folder breakdown for a connected Vault.",
   Webhooks: "Verify incoming webhook signatures and replay outbox events when your webhook endpoint missed deliveries.",
   "Secret key (VaultKey)": "Operate directly inside a member's Vault using their vlt-sk-... secret key — no OAuth tokens required.",
@@ -95,7 +97,7 @@ export const GUIDE_ENTRIES: GuideEntry[] = [
     signature: "vault.getConnectUrl(options?, statePrefix?)",
     access: "standard",
     what: "Generates the Vault authorization URL to send a user to so they can sign in, pick files/folders (or approve full access), and connect their Vault to your app.",
-    playground: "Set Client ID and Redirect URL in your Server environment. Leave options as {} for standard file access, or pass { \"profile\": true } / { \"signup\": true, \"email\": \"qa@example.com\" } / { \"secretKey\": true }. Copy both url and saved from the response.",
+    playground: "Set Client ID and Redirect URL in your Server environment. Leave options as {} for standard file access, or pass { \"profile\": true } / { \"signup\": true, \"email\": \"qa@example.com\" } / { \"secretKey\": true } / { \"audienceProfile\": true }. Copy both url and saved from the response.",
     example: `const { url, saved } = await vault.getConnectUrl({
   profile: true,
   // signup: true,
@@ -152,7 +154,7 @@ export const GUIDE_ENTRIES: GuideEntry[] = [
     notes: "Safe to call again if already disconnected. Subsequent calls with those tokens throw ConnectionRevokedError (CONNECTION_REVOKED).",
   },
 
-  // ─── Vaults (first-party) (6) ─────────────────────────────────────────────
+  // ─── Vaults (first-party) (8) ─────────────────────────────────────────────
   {
     name: "createVault",
     group: "Vaults (first-party)",
@@ -237,6 +239,32 @@ export const GUIDE_ENTRIES: GuideEntry[] = [
     notes: "Useful in QA for testing QUOTA_EXCEEDED by temporarily setting a small storageLimitBytes value, then restoring the plan.",
   },
 
+  {
+    name: "getVaultConsent",
+    group: "Vaults (first-party)",
+    signature: "vault.getVaultConsent(userId)",
+    access: "first-party",
+    what: "Reads a user's current consent sharing level (ANONYMOUS, VERIFIED or FULL_OPT_IN) and its change history, by userId, without that user's tokens.",
+    playground: "Pass a userId from a createVault or linkVault response (or {{userId}}).",
+    example: `const consent = await vault.getVaultConsent(userId);
+// { current: { level, source, ... }, history: [...] }`,
+    notes: "Added in v0.1.6. Server mode only; authenticates with your app's client secret.",
+  },
+  {
+    name: "getVaultActivity",
+    group: "Vaults (first-party)",
+    signature: "vault.getVaultActivity(userId, options?)",
+    access: "first-party",
+    what: "Lists who did what in a user's Vault, newest first: the member, their agents and keys, and connected apps, with the file or folder each action touched.",
+    playground: "Pass {{userId}} and optionally { \"limit\": 20, \"action\": \"file.\", \"q\": \"report\" }. Pass nextCursor back as cursor for the next page.",
+    example: `const page = await vault.getVaultActivity(userId, {
+  limit: 20,
+  action: "file.", // exact action or a prefix ending in a dot
+  // actorType: "AGENT", actorId, secretKeyId, targetId, q, cursor
+});
+// { items: [{ actorType, actorName, action, targetName, createdAt }], nextCursor }`,
+    notes: "Added in v0.1.6. limit is 1 to 100 (default 50). actorType is MEMBER, AGENT, APP or KEY.",
+  },
   // ─── Secret keys (5) ──────────────────────────────────────────────────────
   {
     name: "getSecretKeys",
@@ -297,7 +325,7 @@ export const GUIDE_ENTRIES: GuideEntry[] = [
     notes: "Revocation is immediate and irreversible.",
   },
 
-  // ─── Agents (7) ───────────────────────────────────────────────────────────
+  // ─── Agents (11) ──────────────────────────────────────────────────────────
   {
     name: "createAgent",
     group: "Agents",
@@ -378,6 +406,50 @@ export const GUIDE_ENTRIES: GuideEntry[] = [
     notes: "Frees the agent's externalId so a new agent can reuse it later. Triggers access.ended with status: 'REMOVED'.",
   },
 
+  {
+    name: "setAgentGatewayKey",
+    group: "Agents",
+    signature: "vault.setAgentGatewayKey(agentId, { key, creditCap? })",
+    access: "full-access",
+    what: "Stores an agent's AI gateway key, encrypted in Vault, replacing any earlier one, with an optional credit cap.",
+    playground: "Pass {{agentId}} and { \"key\": \"test-gateway-key\", \"creditCap\": 100 }. The response shows keyHint, never the key.",
+    example: `const info = await vault.setAgentGatewayKey(agentId, {
+  key: gatewayKey,  // opaque string
+  creditCap: 100,   // whole credits; null = no cap
+});
+// { agentId, keyHint, creditCap, revokedAt, createdAt, updatedAt }`,
+    notes: "Added in v0.1.6. Server only. Works for agents your app made, or in Vaults it has full access to.",
+  },
+  {
+    name: "getAgentGatewayKey",
+    group: "Agents",
+    signature: "vault.getAgentGatewayKey(agentId)",
+    access: "full-access",
+    what: "Returns the agent's stored gateway key itself, for the gateway to use. This is the only call that returns the key.",
+    playground: "Pass {{agentId}} after setAgentGatewayKey. Try it after revokeAgentGatewayKey or pauseAgent to see the errors.",
+    example: `const { key, creditCap } = await vault.getAgentGatewayKey(agentId);`,
+    notes: "Added in v0.1.6. KEY_REVOKED after a revoke, AGENT_PAUSED while the agent is paused.",
+  },
+  {
+    name: "setAgentCreditCap",
+    group: "Agents",
+    signature: "vault.setAgentCreditCap(agentId, creditCap)",
+    access: "full-access",
+    what: "Sets how many credits the agent may spend through the gateway.",
+    playground: "Pass {{agentId}} and a number such as 50, or null to remove the cap.",
+    example: `await vault.setAgentCreditCap(agentId, 50); // null removes the cap`,
+    notes: "Added in v0.1.6.",
+  },
+  {
+    name: "revokeAgentGatewayKey",
+    group: "Agents",
+    signature: "vault.revokeAgentGatewayKey(agentId)",
+    access: "full-access",
+    what: "Revokes the agent's gateway key at once. It can't be read again until a new one is stored.",
+    playground: "Pass {{agentId}}, then call getAgentGatewayKey to confirm it fails with KEY_REVOKED.",
+    example: `await vault.revokeAgentGatewayKey(agentId);`,
+    notes: "Added in v0.1.6.",
+  },
   // ─── Share links (6) ──────────────────────────────────────────────────────
   {
     name: "createShareLink",
@@ -456,7 +528,7 @@ export const GUIDE_ENTRIES: GuideEntry[] = [
 // { visits: [{ id, type, fileName, visitor, who, whoName, openedAt }], page, limit, total }`,
   },
 
-  // ─── Files (15) ───────────────────────────────────────────────────────────
+  // ─── Files (20) ───────────────────────────────────────────────────────────
   {
     name: "getAllFiles",
     group: "Files",
@@ -627,6 +699,61 @@ const inside = await vault.getFiles(user, folderId);`,
     notes: "Copies count against the user's storage quota (QUOTA_EXCEEDED if full). Named like 'cv (1).pdf'. Full-access apps only.",
   },
 
+  {
+    name: "findPassages",
+    group: "Files",
+    signature: "vault.findPassages(user, question, options?)",
+    access: "browser+server",
+    what: "Finds passages in the text of the user's files that match a question, best first, each naming its file. Only files your app can see are searched.",
+    playground: "Pass {{user}} and a question using words the document would use, e.g. \"refund policy\", and optionally { \"limit\": 5 }.",
+    example: `const passages = await vault.findPassages(user, "refund policy", { limit: 5 });
+// [{ fileId, fileName, folderId, version, position, text, score }]`,
+    notes: "Added in v0.1.6. Keyword search with English stemming, not embeddings. A changed file is found within a few minutes.",
+  },
+  {
+    name: "getFileText",
+    group: "Files",
+    signature: "vault.getFileText(user, fileId)",
+    access: "browser+server",
+    what: "Returns the text of a file's current version: PDF, Word, text, Markdown, CSV, JSON, HTML, spreadsheets and slides.",
+    playground: "Pass {{user}} and a fileId from getAllFiles. Try an image to see OCR_NOT_SUPPORTED.",
+    example: `const { text, chars, truncated } = await vault.getFileText(user, fileId);`,
+    notes: "Added in v0.1.6. OCR_NOT_SUPPORTED for images, TEXT_NOT_SUPPORTED for other types, FILE_TOO_LARGE over 25 MB, EXTRACTION_FAILED (422) means retry in a few minutes.",
+  },
+  {
+    name: "getFileVersions",
+    group: "Files",
+    signature: "vault.getFileVersions(user, fileId)",
+    access: "browser+server",
+    what: "Lists a file's versions, newest first. Vault keeps the earlier version every time a file is replaced or edited.",
+    playground: "Upload a file, upload it again with { \"onConflict\": \"replace\" }, then pass {{user}} and its fileId.",
+    example: `const { currentVersion, versions } = await vault.getFileVersions(user, fileId);
+// versions: [{ version, size, uploadedAt, restoredFrom, current }]`,
+    notes: "Added in v0.1.6. Every version counts toward the user's storage.",
+  },
+  {
+    name: "restoreFileVersion",
+    group: "Files",
+    signature: "vault.restoreFileVersion(user, fileId, version)",
+    access: "browser+server",
+    what: "Makes an earlier version of a file current again. It is added as the newest version, so nothing is lost.",
+    playground: "Pass {{user}}, the fileId and a version number from getFileVersions.",
+    example: `const file = await vault.restoreFileVersion(user, fileId, 1);`,
+    notes: "Added in v0.1.6. Other apps can only restore files they uploaded. QUOTA_EXCEEDED if there is no room.",
+  },
+  {
+    name: "setFileTags",
+    group: "Files",
+    signature: "vault.setFileTags(user, fileId, { tags?, note? })",
+    access: "browser+server",
+    what: "Sets tags, a note or both on a file or folder. searchFiles also finds a file by an exact tag.",
+    playground: "Pass {{user}}, a fileId your app uploaded and { \"tags\": [\"invoice\", \"2026\"], \"note\": \"Paid\" }.",
+    example: `const file = await vault.setFileTags(user, fileId, {
+  tags: ["invoice", "2026"], // replaces current tags; up to 20, 40 chars each
+  note: "Paid in full",     // up to 2000 chars; null clears it
+});`,
+    notes: "Added in v0.1.6. Other apps can only tag files they uploaded (NOT_OWNED_BY_APP otherwise).",
+  },
   // ─── Trash (3) ────────────────────────────────────────────────────────────
   {
     name: "getTrashPage",
@@ -660,6 +787,43 @@ const inside = await vault.getFiles(user, folderId);`,
     notes: "Irreversible. Full-access apps only.",
   },
 
+  // ─── Audience profile (3) ─────────────────────────────────────────────────
+  {
+    name: "getAudienceProfile",
+    group: "Audience profile",
+    signature: "vault.getAudienceProfile(user, fields?)",
+    access: "browser+server",
+    what: "Reads the member's audience profile (display name, headline, bio, location, website, occupation, organization, interests, languages, age range) and their sharing level.",
+    playground: "Connect with getConnectUrl({ \"audienceProfile\": true }) (browser: connect({ \"audienceProfile\": true })), switch it on for the app in Vault, then pass {{user}} and optionally [\"displayName\", \"interests\"].",
+    example: `const profile = await vault.getAudienceProfile(user, ["displayName", "interests"]);
+// { fields, updatedAt, sharingLevel }`,
+    notes: "Added in v0.1.6. INSUFFICIENT_SCOPE until the member switches it on; asking alone never grants it.",
+  },
+  {
+    name: "updateAudienceProfile",
+    group: "Audience profile",
+    signature: "vault.updateAudienceProfile(user, fields)",
+    access: "browser+server",
+    what: "Writes only the audience profile fields given and returns them as stored.",
+    playground: "Pass {{user}} and { \"headline\": \"QA tester\", \"interests\": [\"music\"] }. null clears a field.",
+    example: `const saved = await vault.updateAudienceProfile(user, {
+  headline: "QA tester",
+  interests: ["music", "travel"],
+  ageRange: "25_34",
+});`,
+    notes: "Added in v0.1.6. Same switch as getAudienceProfile.",
+  },
+  {
+    name: "getAudienceConsent",
+    group: "Audience profile",
+    signature: "vault.getAudienceConsent(user)",
+    access: "browser+server",
+    what: "Reads the member's current consent sharing level (ANONYMOUS, VERIFIED or FULL_OPT_IN) and its change history.",
+    playground: "Pass {{user}} on a connection with the audience profile switched on.",
+    example: `const consent = await vault.getAudienceConsent(user);
+// { current: { level, ... }, history: [...] }`,
+    notes: "Added in v0.1.6. Needs the audience_profile scope.",
+  },
   // ─── Storage (1) ──────────────────────────────────────────────────────────
   {
     name: "getUsage",
